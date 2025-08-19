@@ -1,68 +1,64 @@
 import { type StudentCorrespondenceResult, type QueryStudent } from "@shared/schema";
-import { randomUUID } from "crypto";
+import mysql from "mysql2/promise";
 
 export interface IStorage {
   getStudentCorrespondence(studentNum: string): Promise<StudentCorrespondenceResult[]>;
 }
 
-export class MemStorage implements IStorage {
-  private correspondenceData: StudentCorrespondenceResult[];
-
-  constructor() {
-    // Initialize with some sample data that matches the design
-    this.correspondenceData = [
-      {
-        correspondenceID: "COR-2024-001",
-        applicationID: "APP-2024-2401058",
-        type: "Admission",
-        dateCreated: new Date("2024-01-15T10:30:00"),
-        subject: "Welcome Letter - Admission Confirmation",
-        archived: false,
-        file_name: "admission_letter.pdf",
-        stored_filename: "admission_letter_20240115.pdf"
-      },
-      {
-        correspondenceID: "COR-2024-002",
-        applicationID: "APP-2024-2401058",
-        type: "Academic",
-        dateCreated: new Date("2024-02-01T14:20:00"),
-        subject: "Course Registration Guidelines",
-        archived: false,
-        file_name: "registration_guide.docx",
-        stored_filename: "registration_guide_20240201.docx"
-      },
-      {
-        correspondenceID: "COR-2024-003",
-        applicationID: "APP-2024-2401058",
-        type: "Financial",
-        dateCreated: new Date("2024-02-15T09:45:00"),
-        subject: "Fee Structure and Payment Schedule",
-        archived: false,
-        file_name: "fee_structure.xlsx",
-        stored_filename: "fee_structure_20240215.xlsx"
-      },
-      {
-        correspondenceID: "COR-2024-004",
-        applicationID: "APP-2024-1234567",
-        type: "Admission",
-        dateCreated: new Date("2024-01-10T11:00:00"),
-        subject: "Application Status Update",
-        archived: false,
-        file_name: "status_update.pdf",
-        stored_filename: "status_update_20240110.pdf"
-      }
-    ];
-  }
+export class MySQLStorage implements IStorage {
+  private connectionConfig = {
+    host: '67.211.220.106',
+    user: 'root',
+    password: 'Ry!Asghar0922',
+    database: 'mysis',
+    port: 3306,
+    connectTimeout: 60000,
+    acquireTimeout: 60000,
+    timeout: 60000
+  };
 
   async getStudentCorrespondence(studentNum: string): Promise<StudentCorrespondenceResult[]> {
-    // Filter correspondence data by student number
-    // In real implementation, this would join the tables as in the SQL query
-    return this.correspondenceData.filter(record => {
-      // Extract student number from applicationID (assumes format APP-YYYY-STUDENTNUM)
-      const extractedStudentNum = record.applicationID.split('-')[2];
-      return extractedStudentNum === studentNum;
-    });
+    const connection = await mysql.createConnection(this.connectionConfig);
+    
+    try {
+      const query = `
+        SELECT 
+            sc.*,
+            scf.name AS file_name,
+            scf.filename AS stored_filename
+        FROM student_correspondence sc
+        LEFT JOIN student_correspondence_files scf 
+            ON sc.correspondenceID = scf.correspondenceID 
+            AND scf.archived = 0
+        INNER JOIN student_application sa
+            ON sc.applicationID = sa.applicationID 
+            AND sa.archived = 0
+        WHERE sa.studentNum = ?
+          AND sc.archived = 0
+      `;
+      
+      const [rows] = await connection.execute(query, [studentNum]);
+      
+      // Transform MySQL results to match our interface
+      const results = (rows as any[]).map(row => ({
+        correspondenceID: row.correspondenceID,
+        applicationID: row.applicationID,
+        type: row.type,
+        dateCreated: new Date(row.dateCreated),
+        subject: row.subject,
+        archived: Boolean(row.archived),
+        file_name: row.file_name || undefined,
+        stored_filename: row.stored_filename || undefined
+      }));
+      
+      return results;
+    } catch (error) {
+      console.error('MySQL query error:', error);
+      throw error;
+    } finally {
+      await connection.end();
+    }
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new MySQLStorage();

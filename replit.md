@@ -26,11 +26,12 @@ Preferred communication style: Simple, everyday language.
 - **Build**: ESBuild for production bundling
 
 ## Data Layer
-- **Database**: PostgreSQL with Drizzle ORM
-- **Schema Management**: Drizzle Kit for migrations and schema generation
-- **Connection**: Neon Database serverless PostgreSQL
-- **Data Storage**: Currently using in-memory storage for development with mock data
+- **Database**: MySQL hosted on remote server (67.211.220.106)
+- **Connection**: Direct MySQL connection using mysql2 driver
+- **Database Name**: mysis
+- **Data Storage**: Live connection to production MySQL database
 - **Schema Design**: Normalized tables for student applications, correspondence, and file attachments
+- **Query Implementation**: Exact SQL query as specified by user with JOIN operations
 
 ## Key Features
 - **Student Query Interface**: Form-based search by 7-digit student number
@@ -48,9 +49,9 @@ Preferred communication style: Simple, everyday language.
 ## External Dependencies
 
 ### Database
-- **Neon Database**: Serverless PostgreSQL hosting
-- **Drizzle ORM**: Type-safe database queries and migrations
-- **Connection Pooling**: Built-in connection management via Neon serverless
+- **MySQL Database**: Remote MySQL server hosting student correspondence data
+- **MySQL2**: Direct MySQL connection driver
+- **Connection**: Configured to connect to 67.211.220.106:3306/mysis
 
 ### UI Components
 - **Radix UI**: Headless component primitives for accessibility
