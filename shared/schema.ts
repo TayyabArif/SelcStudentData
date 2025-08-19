@@ -39,8 +39,8 @@ export type StudentApplication = typeof studentApplication.$inferSelect;
 export interface StudentCorrespondenceResult {
   correspondenceID: string;
   applicationID: string;
-  type: string;
-  dateCreated: Date;
+  type: string | null;
+  dateCreated: Date | null;
   subject: string;
   archived: boolean;
   file_name?: string;

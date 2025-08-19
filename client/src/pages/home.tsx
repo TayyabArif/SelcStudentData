@@ -290,14 +290,14 @@ export default function Home() {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap" data-testid={`badge-type-${index}`}>
                         <Badge className={getTypeColor(result.type)}>
-                          {result.type}
+                          {result.type || 'Unknown'}
                         </Badge>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-date-${index}`}>
-                        {result.dateCreated.toLocaleString()}
+                        {result.dateCreated ? result.dateCreated.toLocaleString() : 'N/A'}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-900 max-w-xs truncate" data-testid={`text-subject-${index}`}>
-                        {result.subject}
+                        {result.subject || 'No subject'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-file-name-${index}`}>
                         {result.file_name ? (

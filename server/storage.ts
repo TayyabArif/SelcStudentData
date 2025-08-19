@@ -41,11 +41,11 @@ export class MySQLStorage implements IStorage {
       
       // Transform MySQL results to match our interface
       const results = (rows as any[]).map(row => ({
-        correspondenceID: row.correspondenceID,
-        applicationID: row.applicationID,
-        type: row.type,
-        dateCreated: new Date(row.dateCreated),
-        subject: row.subject,
+        correspondenceID: row.correspondenceID || '',
+        applicationID: row.applicationID || '',
+        type: row.type || null,
+        dateCreated: row.dateCreated ? new Date(row.dateCreated) : null,
+        subject: row.subject || '',
         archived: Boolean(row.archived),
         file_name: row.file_name || undefined,
         stored_filename: row.stored_filename || undefined
