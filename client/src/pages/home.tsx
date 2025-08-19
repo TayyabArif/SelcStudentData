@@ -72,7 +72,10 @@ export default function Home() {
     queryMutation.mutate(data);
   };
 
-  const getTypeColor = (type: string) => {
+  const getTypeColor = (type: string | null | undefined) => {
+    if (!type) {
+      return "bg-gray-100 text-gray-800";
+    }
     switch (type.toLowerCase()) {
       case "admission":
         return "bg-blue-100 text-blue-800";
