@@ -50,14 +50,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
+      // Check if SSH private key is available
+      if (!process.env.SSH_PRIVATE_KEY) {
+        return res.status(500).json({
+          success: false,
+          message: "SSH private key not configured"
+        });
+      }
+
       const ssh = new NodeSSH();
       
-      // SSH connection configuration
-      await ssh.connect({
-        host: '67.211.220.106',
-        username: 'root',
-        privateKey: process.env.SSH_PRIVATE_KEY
-      });
+      // SSH connection configuration with better error handling
+      try {
+        await ssh.connect({
+          host: '67.211.220.106',
+          username: 'root',
+          privateKey: process.env.SSH_PRIVATE_KEY,
+          readyTimeout: 30000,
+          algorithms: {
+            serverHostKey: ['rsa', 'ecdsa'],
+            cipher: ['aes128-ctr', 'aes192-ctr', 'aes256-ctr'],
+            hmac: ['hmac-sha2-256', 'hmac-sha2-512', 'hmac-sha1'],
+            kex: ['ecdh-sha2-nistp256', 'ecdh-sha2-nistp384', 'ecdh-sha2-nistp521', 'diffie-hellman-group-exchange-sha256', 'diffie-hellman-group14-sha1']
+          }
+        });
+        console.log('SSH connection established successfully');
+      } catch (sshError: any) {
+        console.error('SSH connection failed:', sshError);
+        return res.status(500).json({
+          success: false,
+          message: `SSH connection failed: ${sshError.message || sshError}`
+        });
+      }
 
       let remotePath: string;
       let localFilename: string;
@@ -128,26 +152,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         });
         
-      } catch (fileError) {
+      } catch (fileError: any) {
         console.error('File download error:', fileError);
-        await ssh.dispose();
+        try {
+          await ssh.dispose();
+        } catch (disposeError) {
+          console.error('SSH dispose error:', disposeError);
+        }
         
         // Clean up temp file if it exists
-        if (fs.existsSync(tempFilePath)) {
-          fs.unlinkSync(tempFilePath);
+        try {
+          if (fs.existsSync(tempFilePath)) {
+            fs.unlinkSync(tempFilePath);
+          }
+        } catch (cleanupError) {
+          console.error('File cleanup error:', cleanupError);
         }
         
         res.status(500).json({
           success: false,
-          message: "Error downloading file from server"
+          message: `Error downloading file from server: ${fileError.message || fileError}`
         });
       }
       
-    } catch (error) {
+    } catch (error: any) {
       console.error('Download endpoint error:', error);
       res.status(500).json({
         success: false,
-        message: "Internal server error during file download"
+        message: `Internal server error during file download: ${error.message || error}`
       });
     }
   });
