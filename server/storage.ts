@@ -1,8 +1,9 @@
-import { type StudentCorrespondenceResult, type QueryStudent } from "@shared/schema";
+import { type StudentCorrespondenceResult, type StudentGradesResult, type QueryStudent } from "@shared/schema";
 import mysql from "mysql2/promise";
 
 export interface IStorage {
   getStudentCorrespondence(studentNum: string): Promise<StudentCorrespondenceResult[]>;
+  getStudentGrades(studentNum: string): Promise<StudentGradesResult[]>;
 }
 
 export class MySQLStorage implements IStorage {
@@ -58,6 +59,47 @@ export class MySQLStorage implements IStorage {
       return results;
     } catch (error) {
       console.error('MySQL query error:', error);
+      throw error;
+    } finally {
+      await connection.end();
+    }
+  }
+
+  async getStudentGrades(studentNum: string): Promise<StudentGradesResult[]> {
+    const connection = await mysql.createConnection(this.connectionConfig);
+    
+    try {
+      const query = `
+        SELECT 
+            c.name AS course_name,
+            fm.grade,
+            fm.percent
+        FROM student_application sa
+        INNER JOIN student_courses sc 
+            ON sa.applicationID = sc.applicationID AND sc.archived = 0
+        INNER JOIN course c 
+            ON sc.courseID = c.courseID AND c.archived = 0
+        LEFT JOIN final_marks fm 
+            ON sc.scourseID = fm.scourseID 
+            AND sc.applicationID = fm.applicationID
+            AND fm.archived = 0
+        WHERE sa.studentNum = ?
+          AND sa.archived = 0
+        LIMIT 1000
+      `;
+      
+      const [rows] = await connection.execute(query, [studentNum]) as [any[], any];
+      
+      console.log('Student grades query result count:', rows.length);
+      const results = rows.map(row => ({
+        course_name: row.course_name || null,
+        grade: row.grade || null,
+        percent: row.percent ? parseFloat(row.percent) : null
+      }));
+      
+      return results;
+    } catch (error) {
+      console.error('MySQL grades query error:', error);
       throw error;
     } finally {
       await connection.end();

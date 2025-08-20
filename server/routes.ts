@@ -38,6 +38,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Student grades endpoint
+  app.post("/api/query-student-grades", async (req, res) => {
+    try {
+      // Validate request body
+      const validationResult = queryStudentSchema.safeParse(req.body);
+      if (!validationResult.success) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid student number format. Must be 7 digits.",
+          errors: validationResult.error.errors
+        });
+      }
+
+      const { studentNum } = validationResult.data;
+      const startTime = Date.now();
+      
+      // Query student grades from database
+      const results = await storage.getStudentGrades(studentNum);
+      const endTime = Date.now();
+      const queryTime = `${endTime - startTime}ms`;
+      
+      res.json({
+        success: true,
+        data: results,
+        count: results.length,
+        queryTime,
+        studentNum
+      });
+      
+    } catch (error: any) {
+      console.error('Student grades query error:', error);
+      
+      // Handle specific MySQL errors
+      if (error.code === 'ECONNREFUSED') {
+        return res.status(500).json({
+          success: false,
+          message: "Unable to connect to the database. Please check database connectivity."
+        });
+      }
+      
+      res.status(500).json({
+        success: false,
+        message: error.message || "An error occurred while querying student grades",
+      });
+    }
+  });
+
   // Download file endpoint - Using SSH/SCP approach like your local setup
   app.get("/api/download-file", async (req, res) => {
     try {

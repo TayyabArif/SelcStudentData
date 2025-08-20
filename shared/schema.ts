@@ -45,3 +45,9 @@ export interface StudentCorrespondenceResult {
   file_name: string | null;
   stored_filename: string | null;
 }
+
+export interface StudentGradesResult {
+  course_name: string | null;
+  grade: string | null;
+  percent: number | null;
+}

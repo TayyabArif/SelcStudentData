@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { queryStudentSchema, type QueryStudent, type StudentCorrespondenceResult } from "@shared/schema";
+import { queryStudentSchema, type QueryStudent, type StudentCorrespondenceResult, type StudentGradesResult } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X, FileDown, Copy, CheckCircle } from "lucide-react";
+import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X, FileDown, Copy, CheckCircle, BookOpen, Award } from "lucide-react";
 
 interface QueryResponse {
   success: boolean;
@@ -20,12 +20,25 @@ interface QueryResponse {
   message?: string;
 }
 
+interface GradesQueryResponse {
+  success: boolean;
+  data: StudentGradesResult[];
+  count: number;
+  queryTime: string;
+  studentNum: string;
+  message?: string;
+}
+
 export default function Home() {
   const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState<'correspondence' | 'grades'>('correspondence');
   const [queryResults, setQueryResults] = useState<StudentCorrespondenceResult[]>([]);
+  const [gradesResults, setGradesResults] = useState<StudentGradesResult[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [showGradesResults, setShowGradesResults] = useState(false);
   const [queriedStudentNum, setQueriedStudentNum] = useState("");
   const [queryTime, setQueryTime] = useState("");
+  const [gradesQueryTime, setGradesQueryTime] = useState("");
   const [error, setError] = useState("");
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -38,28 +51,39 @@ export default function Home() {
 
   const queryMutation = useMutation({
     mutationFn: async (data: QueryStudent): Promise<QueryResponse> => {
-      const response = await apiRequest("POST", "/api/query-student", data);
+      const endpoint = activeTab === 'correspondence' ? '/api/query-student' : '/api/query-student-grades';
+      const response = await apiRequest("POST", endpoint, data);
       return response.json();
     },
     onSuccess: (data) => {
       if (data.success) {
-        setQueryResults(data.data);
+        if (activeTab === 'correspondence') {
+          setQueryResults(data.data);
+          setShowResults(true);
+          setShowGradesResults(false);
+        } else {
+          setGradesResults((data as any).data);
+          setGradesQueryTime((data as any).queryTime);
+          setShowGradesResults(true);
+          setShowResults(false);
+        }
         setQueriedStudentNum(form.getValues("studentNum"));
         setQueryTime(data.queryTime);
-        setShowResults(true);
         setError("");
         toast({
           title: "Query Successful",
-          description: `Found ${data.count} records for student ${form.getValues("studentNum")}`,
+          description: `Found ${data.count} ${activeTab === 'correspondence' ? 'correspondence records' : 'courses'} for student ${form.getValues("studentNum")}`,
         });
       } else {
         setError(data.message || "Query failed");
         setShowResults(false);
+        setShowGradesResults(false);
       }
     },
     onError: (error) => {
       setError("Unable to execute query. Please check the student number and try again.");
       setShowResults(false);
+      setShowGradesResults(false);
       toast({
         title: "Query Error",
         description: "An error occurred while querying the database",
@@ -199,13 +223,62 @@ export default function Home() {
         {/* Query Form */}
         <Card className="mb-8">
           <CardContent className="p-6">
+            {/* Tab Selection */}
+            <div className="flex space-x-1 mb-6 bg-gray-100 p-1 rounded-lg">
+              <button
+                onClick={() => {
+                  setActiveTab('correspondence');
+                  setShowResults(false);
+                  setShowGradesResults(false);
+                  setError('');
+                }}
+                className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === 'correspondence'
+                    ? 'bg-white text-primary shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+                data-testid="tab-correspondence"
+              >
+                <FileText className="h-4 w-4" />
+                <span>Correspondence</span>
+              </button>
+              <button
+                onClick={() => {
+                  setActiveTab('grades');
+                  setShowResults(false);
+                  setShowGradesResults(false);
+                  setError('');
+                }}
+                className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === 'grades'
+                    ? 'bg-white text-primary shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+                data-testid="tab-grades"
+              >
+                <Award className="h-4 w-4" />
+                <span>Grades</span>
+              </button>
+            </div>
+
             <div className="flex items-center space-x-3 mb-6">
               <div className="bg-primary/10 rounded-lg p-2">
-                <Search className="text-primary h-5 w-5" />
+                {activeTab === 'correspondence' ? (
+                  <Search className="text-primary h-5 w-5" />
+                ) : (
+                  <BookOpen className="text-primary h-5 w-5" />
+                )}
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">Query Student Records</h2>
-                <p className="text-sm text-secondary">Enter a student number to retrieve correspondence data</p>
+                <h2 className="text-lg font-semibold text-gray-900">
+                  {activeTab === 'correspondence' ? 'Query Student Correspondence' : 'Query Student Grades'}
+                </h2>
+                <p className="text-sm text-secondary">
+                  {activeTab === 'correspondence' 
+                    ? 'Enter a student number to retrieve correspondence data'
+                    : 'Enter a student number to retrieve course grades and marks'
+                  }
+                </p>
               </div>
             </div>
 
@@ -254,8 +327,12 @@ export default function Home() {
                         </>
                       ) : (
                         <>
-                          <Search className="h-4 w-4 mr-2" />
-                          <span>Query Records</span>
+                          {activeTab === 'correspondence' ? (
+                            <Search className="h-4 w-4 mr-2" />
+                          ) : (
+                            <BookOpen className="h-4 w-4 mr-2" />
+                          )}
+                          <span>Query {activeTab === 'correspondence' ? 'Records' : 'Grades'}</span>
                         </>
                       )}
                     </Button>
@@ -304,7 +381,7 @@ export default function Home() {
           </Card>
         )}
 
-        {/* Results Section */}
+        {/* Correspondence Results Section */}
         {showResults && (
           <Card className="overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
@@ -460,7 +537,82 @@ export default function Home() {
           </Card>
         )}
 
-        {/* Empty State */}
+        {/* Grades Results Section */}
+        {showGradesResults && (
+          <Card className="overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  <div className="bg-success/10 rounded-lg p-2">
+                    <Award className="text-success h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900">Student Grades</h3>
+                    <p className="text-sm text-secondary" data-testid="text-grades-result-count">
+                      {gradesResults.length} courses found for student <span className="font-medium">{queriedStudentNum}</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Course Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Grade</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Percent</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {gradesResults.map((result, index) => (
+                    <tr key={index} className="hover:bg-gray-50 transition-colors duration-150" data-testid={`row-grade-${index}`}>
+                      {/* Course Name */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium" data-testid={`text-course-name-${index}`}>
+                        {result.course_name || 'N/A'}
+                      </td>
+                      
+                      {/* Grade */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-grade-${index}`}>
+                        {result.grade ? (
+                          <Badge className={result.grade.startsWith('A') ? 'bg-green-100 text-green-800' : 
+                                         result.grade.startsWith('B') ? 'bg-blue-100 text-blue-800' :
+                                         result.grade.startsWith('C') ? 'bg-yellow-100 text-yellow-800' :
+                                         result.grade.startsWith('D') ? 'bg-orange-100 text-orange-800' :
+                                         result.grade.startsWith('F') ? 'bg-red-100 text-red-800' :
+                                         'bg-gray-100 text-gray-800'}>
+                            {result.grade}
+                          </Badge>
+                        ) : (
+                          'N/A'
+                        )}
+                      </td>
+                      
+                      {/* Percent */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-percent-${index}`}>
+                        {result.percent !== null ? `${result.percent}%` : 'N/A'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-200 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <div className="text-sm text-secondary">
+                  Query executed in <span className="font-medium text-gray-700" data-testid="text-grades-query-time">{gradesQueryTime}</span>
+                </div>
+                <div className="text-sm text-secondary">
+                  Last updated: <span className="font-medium text-gray-700">{new Date().toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {/* Empty State - Correspondence */}
         {showResults && queryResults.length === 0 && (
           <Card className="p-12 text-center">
             <div className="max-w-sm mx-auto">
@@ -476,6 +628,29 @@ export default function Home() {
                 }}
                 className="bg-primary hover:bg-primary-dark"
                 data-testid="button-try-another-search"
+              >
+                Try Another Search
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {/* Empty State - Grades */}
+        {showGradesResults && gradesResults.length === 0 && (
+          <Card className="p-12 text-center">
+            <div className="max-w-sm mx-auto">
+              <div className="bg-gray-100 rounded-full p-4 w-16 h-16 mx-auto mb-4">
+                <BookOpen className="text-gray-400 h-8 w-8" />
+              </div>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Grades Found</h3>
+              <p className="text-secondary mb-6">No course grades found for the entered student number. Please verify the student number and try again.</p>
+              <Button 
+                onClick={() => {
+                  setShowGradesResults(false);
+                  form.reset();
+                }}
+                className="bg-primary hover:bg-primary-dark"
+                data-testid="button-try-another-grades-search"
               >
                 Try Another Search
               </Button>
