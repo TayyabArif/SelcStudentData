@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X } from "lucide-react";
+import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X, FileDown } from "lucide-react";
 
 interface QueryResponse {
   success: boolean;
@@ -105,6 +105,39 @@ export default function Home() {
   };
 
   const clearError = () => setError("");
+
+  const handleDownload = (result: StudentCorrespondenceResult) => {
+    const hasFile = result.stored_filename || (result.documentID && parseInt(result.documentID) > 0);
+    
+    if (!hasFile) {
+      toast({
+        title: "No File Available",
+        description: "This record doesn't have an associated file to download.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const params = new URLSearchParams({
+      stored_filename: result.stored_filename || '',
+      documentID: result.documentID || '',
+      filename: result.name || 'document'
+    });
+
+    // Create download link and trigger download
+    const downloadUrl = `/api/download-file?${params.toString()}`;
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = result.name || 'document';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    toast({
+      title: "Download Started",
+      description: `Downloading ${result.name || 'document'}...`,
+    });
+  };
 
   return (
     <div className="bg-background font-inter min-h-screen">
@@ -299,6 +332,20 @@ export default function Home() {
                             </div>
                           ) : key === 'subject' ? (
                             <span className="max-w-xs truncate block">{value || 'No subject'}</span>
+                          ) : key === 'name' && (result.stored_filename || (result.documentID && parseInt(result.documentID) > 0)) ? (
+                            <div className="flex items-center space-x-2">
+                              <span className="max-w-xs truncate block">{value || 'N/A'}</span>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleDownload(result)}
+                                className="text-blue-600 hover:text-blue-800 p-1 h-6 w-6"
+                                data-testid={`button-download-${index}`}
+                                title="Download file"
+                              >
+                                <FileDown className="h-3 w-3" />
+                              </Button>
+                            </div>
                           ) : (
                             <span className="max-w-xs truncate block">{value || 'N/A'}</span>
                           )}
