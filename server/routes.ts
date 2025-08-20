@@ -3,9 +3,10 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { queryStudentSchema } from "@shared/schema";
 import { z } from "zod";
-import { NodeSSH } from "node-ssh";
 import path from "path";
 import fs from "fs";
+import https from "https";
+import http from "http";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Query student correspondence data
@@ -38,7 +39,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Download file endpoint
+  // Download file endpoint - Using HTTP approach instead of SSH
   app.get("/api/download-file", async (req, res) => {
     try {
       const { stored_filename, documentID, filename } = req.query;
@@ -50,128 +51,94 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Check if SSH private key is available
-      if (!process.env.SSH_PRIVATE_KEY) {
-        return res.status(500).json({
-          success: false,
-          message: "SSH private key not configured"
-        });
-      }
-
-      const ssh = new NodeSSH();
-      
-      // SSH connection configuration with better error handling
-      try {
-        await ssh.connect({
-          host: '67.211.220.106',
-          username: 'root',
-          privateKey: process.env.SSH_PRIVATE_KEY,
-          readyTimeout: 30000,
-          algorithms: {
-            serverHostKey: ['rsa', 'ecdsa'],
-            cipher: ['aes128-ctr', 'aes192-ctr', 'aes256-ctr'],
-            hmac: ['hmac-sha2-256', 'hmac-sha2-512', 'hmac-sha1'],
-            kex: ['ecdh-sha2-nistp256', 'ecdh-sha2-nistp384', 'ecdh-sha2-nistp521', 'diffie-hellman-group-exchange-sha256', 'diffie-hellman-group14-sha1']
-          }
-        });
-        console.log('SSH connection established successfully');
-      } catch (sshError: any) {
-        console.error('SSH connection failed:', sshError);
-        return res.status(500).json({
-          success: false,
-          message: `SSH connection failed: ${sshError.message || sshError}`
-        });
-      }
-
-      let remotePath: string;
+      let fileUrl: string;
       let localFilename: string;
       
-      // Determine file path based on your logic
+      // Determine file URL based on your logic
       if (stored_filename && stored_filename !== 'null') {
-        // Download from correspondence folder
-        remotePath = `/home/sftpuser/uploads/storage/correspondence/${stored_filename}`;
+        // Try to access from correspondence folder via HTTP
+        fileUrl = `http://67.211.220.106/storage/correspondence/${stored_filename}`;
         localFilename = stored_filename as string;
       } else if (documentID && parseInt(documentID as string) > 0) {
-        // Download from generated folder
-        remotePath = `/home/sftpuser/uploads/storage/generated/${documentID}.pdf`;
+        // Try to access from generated folder via HTTP
+        fileUrl = `http://67.211.220.106/storage/generated/${documentID}.pdf`;
         localFilename = `${documentID}.pdf`;
       } else {
-        await ssh.dispose();
         return res.status(404).json({
           success: false,
           message: "No valid file reference found"
         });
       }
 
-      // Create temporary local path
-      const tempDir = '/tmp';
-      const tempFilePath = path.join(tempDir, `temp_${Date.now()}_${localFilename}`);
+      const downloadFilename = (filename as string) || localFilename;
       
-      try {
-        // Download file from remote server
-        await ssh.getFile(tempFilePath, remotePath);
-        
-        // Check if file exists
-        if (!fs.existsSync(tempFilePath)) {
-          await ssh.dispose();
-          return res.status(404).json({
-            success: false,
-            message: "File not found on server"
+      // Try multiple HTTP endpoints in case web server is configured differently
+      const urlsToTry = [
+        fileUrl,
+        fileUrl.replace('http://67.211.220.106/', 'http://67.211.220.106:8080/'),
+        fileUrl.replace('/storage/', '/uploads/storage/'),
+        fileUrl.replace('http://67.211.220.106/', 'http://67.211.220.106:3000/'),
+        fileUrl.replace('http://67.211.220.106/', 'http://67.211.220.106:80/')
+      ];
+      
+      let fileFound = false;
+      
+      for (const url of urlsToTry) {
+        try {
+          console.log(`Trying to download from: ${url}`);
+          
+          const success = await new Promise<boolean>((resolve) => {
+            const request = http.get(url, (httpRes) => {
+              if (httpRes.statusCode === 200) {
+                // Set response headers for file download
+                res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
+                res.setHeader('Content-Type', httpRes.headers['content-type'] || 'application/octet-stream');
+                res.setHeader('Content-Length', httpRes.headers['content-length'] || '0');
+                
+                // Stream file to client
+                httpRes.pipe(res);
+                
+                httpRes.on('end', () => {
+                  console.log(`Successfully downloaded file from: ${url}`);
+                  resolve(true);
+                });
+                
+                httpRes.on('error', (error) => {
+                  console.error(`Stream error from ${url}:`, error);
+                  resolve(false);
+                });
+              } else {
+                console.log(`HTTP ${httpRes.statusCode} from: ${url}`);
+                resolve(false);
+              }
+            });
+            
+            request.on('error', (error) => {
+              console.error(`Request error for ${url}:`, error);
+              resolve(false);
+            });
+            
+            request.setTimeout(10000, () => {
+              console.log(`Timeout for: ${url}`);
+              request.destroy();
+              resolve(false);
+            });
           });
+          
+          if (success) {
+            fileFound = true;
+            break;
+          }
+        } catch (error) {
+          console.error(`Error trying URL ${url}:`, error);
+          continue;
         }
-
-        // Set response headers for file download
-        const downloadFilename = (filename as string) || localFilename;
-        res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
-        res.setHeader('Content-Type', 'application/octet-stream');
-        
-        // Stream file to client
-        const fileStream = fs.createReadStream(tempFilePath);
-        fileStream.pipe(res);
-        
-        // Clean up temp file and SSH connection after streaming
-        fileStream.on('end', async () => {
-          try {
-            fs.unlinkSync(tempFilePath);
-            await ssh.dispose();
-          } catch (cleanupError) {
-            console.error('Cleanup error:', cleanupError);
-          }
-        });
-        
-        fileStream.on('error', async (error) => {
-          console.error('File stream error:', error);
-          try {
-            fs.unlinkSync(tempFilePath);
-            await ssh.dispose();
-          } catch (cleanupError) {
-            console.error('Cleanup error:', cleanupError);
-          }
-          if (!res.headersSent) {
-            res.status(500).json({ success: false, message: "Error streaming file" });
-          }
-        });
-        
-      } catch (fileError: any) {
-        console.error('File download error:', fileError);
-        try {
-          await ssh.dispose();
-        } catch (disposeError) {
-          console.error('SSH dispose error:', disposeError);
-        }
-        
-        // Clean up temp file if it exists
-        try {
-          if (fs.existsSync(tempFilePath)) {
-            fs.unlinkSync(tempFilePath);
-          }
-        } catch (cleanupError) {
-          console.error('File cleanup error:', cleanupError);
-        }
-        
-        res.status(500).json({
+      }
+      
+      if (!fileFound) {
+        res.status(404).json({
           success: false,
-          message: `Error downloading file from server: ${fileError.message || fileError}`
+          message: "File not accessible via HTTP. Please ensure your server has a web server running that can serve files from the storage directories."
         });
       }
       
