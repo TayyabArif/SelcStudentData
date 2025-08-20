@@ -89,24 +89,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           const success = await new Promise<boolean>((resolve) => {
             const request = http.get(url, (httpRes) => {
+              console.log(`Response from ${url}: ${httpRes.statusCode}, Content-Length: ${httpRes.headers['content-length']}, Content-Type: ${httpRes.headers['content-type']}`);
+              
               if (httpRes.statusCode === 200) {
+                const contentLength = httpRes.headers['content-length'];
+                
+                // Check if content length is 0 or undefined
+                if (!contentLength || contentLength === '0') {
+                  console.log(`Empty file or no content-length from: ${url}`);
+                  resolve(false);
+                  return;
+                }
+                
                 // Set response headers for file download
                 res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
-                res.setHeader('Content-Type', httpRes.headers['content-type'] || 'application/octet-stream');
-                res.setHeader('Content-Length', httpRes.headers['content-length'] || '0');
+                res.setHeader('Content-Type', httpRes.headers['content-type'] || 'application/pdf');
+                if (contentLength) {
+                  res.setHeader('Content-Length', contentLength);
+                }
                 
-                // Stream file to client
-                httpRes.pipe(res);
+                let bytesReceived = 0;
+                
+                // Monitor data reception
+                httpRes.on('data', (chunk) => {
+                  bytesReceived += chunk.length;
+                });
                 
                 httpRes.on('end', () => {
-                  console.log(`Successfully downloaded file from: ${url}`);
-                  resolve(true);
+                  console.log(`Successfully downloaded file from: ${url}, bytes received: ${bytesReceived}`);
+                  if (bytesReceived > 0) {
+                    resolve(true);
+                  } else {
+                    console.log(`No data received from: ${url}`);
+                    resolve(false);
+                  }
                 });
                 
                 httpRes.on('error', (error) => {
                   console.error(`Stream error from ${url}:`, error);
                   resolve(false);
                 });
+                
+                // Stream file to client
+                httpRes.pipe(res);
               } else {
                 console.log(`HTTP ${httpRes.statusCode} from: ${url}`);
                 resolve(false);
