@@ -118,24 +118,30 @@ export default function Home() {
       return;
     }
 
-    const params = new URLSearchParams({
-      stored_filename: result.stored_filename || '',
-      documentID: result.documentID || '',
-      filename: result.name || 'document'
-    });
+    let fileUrl: string;
+    
+    // Create the correct URL based on file type
+    if (result.stored_filename && result.stored_filename !== 'null') {
+      // For correspondence files
+      fileUrl = `http://67.211.220.106:8080/files/correspondence/${result.stored_filename}`;
+    } else if (result.documentID && parseInt(result.documentID) > 0) {
+      // For generated files
+      fileUrl = `http://67.211.220.106:8080/files/generated/generated/${result.documentID}.pdf`;
+    } else {
+      toast({
+        title: "No File Available",
+        description: "Unable to determine file location.",
+        variant: "destructive",
+      });
+      return;
+    }
 
-    // Create download link and trigger download
-    const downloadUrl = `/api/download-file?${params.toString()}`;
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = result.name || 'document';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    // Open file URL in new tab
+    window.open(fileUrl, '_blank');
 
     toast({
-      title: "Download Started",
-      description: `Downloading ${result.name || 'document'}...`,
+      title: "Opening File",
+      description: `Opening ${result.name || 'document'} in new tab...`,
     });
   };
 
@@ -305,7 +311,8 @@ export default function Home() {
                   <tr>
                     {queryResults.length > 0 && Object.keys(queryResults[0]).map((key) => (
                       <th key={key} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).replace(/_/g, ' ')}
+                        {key === 'stored_filename' ? 'Stored Filename' :
+                         key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).replace(/_/g, ' ')}
                       </th>
                     ))}
                   </tr>
