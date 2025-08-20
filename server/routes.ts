@@ -54,14 +54,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let fileUrl: string;
       let localFilename: string;
       
-      // Determine file URL based on your logic
+      // Determine file URL based on your server's URL structure
       if (stored_filename && stored_filename !== 'null') {
-        // Try to access from correspondence folder via HTTP
-        fileUrl = `http://67.211.220.106/storage/correspondence/${stored_filename}`;
+        // Access from correspondence folder
+        fileUrl = `http://67.211.220.106:8080/files/correspondence/${stored_filename}`;
         localFilename = stored_filename as string;
       } else if (documentID && parseInt(documentID as string) > 0) {
-        // Try to access from generated folder via HTTP
-        fileUrl = `http://67.211.220.106/storage/generated/${documentID}.pdf`;
+        // Access from generated folder
+        fileUrl = `http://67.211.220.106:8080/files/generated/generated/${documentID}.pdf`;
         localFilename = `${documentID}.pdf`;
       } else {
         return res.status(404).json({
@@ -72,13 +72,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const downloadFilename = (filename as string) || localFilename;
       
-      // Try multiple HTTP endpoints in case web server is configured differently
+      // Authentication credentials
+      const auth = Buffer.from('admin:Ljc+vHJ_<2mp').toString('base64');
+      
+      // Try multiple URL patterns
       const urlsToTry = [
         fileUrl,
-        fileUrl.replace('http://67.211.220.106/', 'http://67.211.220.106:8080/'),
-        fileUrl.replace('/storage/', '/uploads/storage/'),
-        fileUrl.replace('http://67.211.220.106/', 'http://67.211.220.106:3000/'),
-        fileUrl.replace('http://67.211.220.106/', 'http://67.211.220.106:80/')
+        fileUrl.replace('/files/', '/'),  // In case the path is different
       ];
       
       let fileFound = false;
@@ -88,7 +88,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log(`Trying to download from: ${url}`);
           
           const success = await new Promise<boolean>((resolve) => {
-            const request = http.get(url, (httpRes) => {
+            const options = {
+              headers: {
+                'Authorization': `Basic ${auth}`,
+                'User-Agent': 'Student-Correspondence-System'
+              }
+            };
+            
+            const request = http.get(url, options, (httpRes) => {
               console.log(`Response from ${url}: ${httpRes.statusCode}, Content-Length: ${httpRes.headers['content-length']}, Content-Type: ${httpRes.headers['content-type']}`);
               
               if (httpRes.statusCode === 200) {
