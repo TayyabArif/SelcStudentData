@@ -45,4 +45,6 @@ export interface StudentCorrespondenceResult {
   archived: boolean;
   file_name?: string;
   stored_filename?: string;
+  // Allow any additional fields from the database
+  [key: string]: any;
 }

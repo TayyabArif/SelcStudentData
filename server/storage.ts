@@ -37,15 +37,13 @@ export class MySQLStorage implements IStorage {
           AND sc.archived = 0
       `;
       
-      const [rows] = await connection.execute(query, [studentNum]);
+      const [rows] = await connection.execute(query, [studentNum]) as [any[], any];
       
-      // Transform MySQL results to match our interface
-      const results = (rows as any[]).map(row => ({
-        correspondenceID: row.correspondenceID || '',
-        applicationID: row.applicationID || '',
-        type: row.type || null,
+      // Transform MySQL results to match our interface - keeping all fields from the query
+      console.log('Sample row from database:', rows.length > 0 ? Object.keys(rows[0]) : 'No results');
+      const results = rows.map(row => ({
+        ...row, // Include all fields from the database
         dateCreated: row.dateCreated ? new Date(row.dateCreated) : null,
-        subject: row.subject || '',
         archived: Boolean(row.archived),
         file_name: row.file_name || undefined,
         stored_filename: row.stored_filename || undefined

@@ -270,50 +270,40 @@ export default function Home() {
               <table className="w-full">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Correspondence ID</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Application ID</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date Created</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Subject</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">File Name</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                    {queryResults.length > 0 && Object.keys(queryResults[0]).map((key) => (
+                      <th key={key} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).replace(/_/g, ' ')}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
                   {queryResults.map((result, index) => (
-                    <tr key={result.correspondenceID} className="hover:bg-gray-50 transition-colors duration-150" data-testid={`row-result-${index}`}>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900" data-testid={`text-correspondence-id-${index}`}>
-                        {result.correspondenceID}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-application-id-${index}`}>
-                        {result.applicationID}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap" data-testid={`badge-type-${index}`}>
-                        <Badge className={getTypeColor(result.type)}>
-                          {result.type || 'Unknown'}
-                        </Badge>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-date-${index}`}>
-                        {result.dateCreated ? result.dateCreated.toLocaleString() : 'N/A'}
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-900 max-w-xs truncate" data-testid={`text-subject-${index}`}>
-                        {result.subject || 'No subject'}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-file-name-${index}`}>
-                        {result.file_name ? (
-                          <div className="flex items-center space-x-1">
-                            <FileText className="h-4 w-4 text-gray-500" />
-                            <span>{result.file_name}</span>
-                          </div>
-                        ) : (
-                          <span className="text-gray-400">No file</span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap" data-testid={`badge-status-${index}`}>
-                        <Badge className="bg-green-100 text-green-800">
-                          Active
-                        </Badge>
-                      </td>
+                    <tr key={result.correspondenceID || index} className="hover:bg-gray-50 transition-colors duration-150" data-testid={`row-result-${index}`}>
+                      {Object.entries(result).map(([key, value], colIndex) => (
+                        <td key={key} className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-${key}-${index}`}>
+                          {key === 'type' ? (
+                            <Badge className={getTypeColor(value)}>
+                              {value || 'Unknown'}
+                            </Badge>
+                          ) : key === 'dateCreated' ? (
+                            value ? (value as Date).toLocaleString() : 'N/A'
+                          ) : key === 'archived' ? (
+                            <Badge className={value ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}>
+                              {value ? 'Archived' : 'Active'}
+                            </Badge>
+                          ) : key === 'file_name' && value ? (
+                            <div className="flex items-center space-x-1">
+                              <FileText className="h-4 w-4 text-gray-500" />
+                              <span>{value}</span>
+                            </div>
+                          ) : key === 'subject' ? (
+                            <span className="max-w-xs truncate block">{value || 'No subject'}</span>
+                          ) : (
+                            <span className="max-w-xs truncate block">{value || 'N/A'}</span>
+                          )}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
