@@ -88,22 +88,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log(`Trying to download from: ${url}`);
           
           const success = await new Promise<boolean>((resolve) => {
+            const urlObj = new URL(url);
             const options = {
+              hostname: urlObj.hostname,
+              port: urlObj.port,
+              path: urlObj.pathname,
+              method: 'GET',
               headers: {
                 'Authorization': `Basic ${auth}`,
-                'User-Agent': 'Student-Correspondence-System'
+                'User-Agent': 'Student-Correspondence-System',
+                'Accept': 'application/pdf,application/octet-stream,*/*',
+                'Cache-Control': 'no-cache'
               }
             };
             
-            const request = http.get(url, options, (httpRes) => {
+            console.log(`Making request to: ${url} with auth header`);
+            const request = http.request(options, (httpRes) => {
               console.log(`Response from ${url}: ${httpRes.statusCode}, Content-Length: ${httpRes.headers['content-length']}, Content-Type: ${httpRes.headers['content-type']}`);
               
               if (httpRes.statusCode === 200) {
+                const contentType = httpRes.headers['content-type'] || '';
+                
+                // Check if we're getting HTML instead of a file (login page/error page)
+                if (contentType.includes('text/html')) {
+                  console.log(`Received HTML page instead of file from: ${url}`);
+                  
+                  // Let's see what content we're getting
+                  let htmlContent = '';
+                  httpRes.on('data', (chunk) => {
+                    htmlContent += chunk.toString();
+                  });
+                  httpRes.on('end', () => {
+                    console.log(`HTML content preview: ${htmlContent.substring(0, 200)}...`);
+                  });
+                  
+                  resolve(false);
+                  return;
+                }
+                
                 const contentLength = httpRes.headers['content-length'];
                 
-                // Check if content length is 0 or undefined
-                if (!contentLength || contentLength === '0') {
-                  console.log(`Empty file or no content-length from: ${url}`);
+                // Check if content length is 0
+                if (contentLength === '0') {
+                  console.log(`Empty file from: ${url}`);
                   resolve(false);
                   return;
                 }
@@ -155,6 +182,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
               request.destroy();
               resolve(false);
             });
+            
+            // End the request
+            request.end();
           });
           
           if (success) {
