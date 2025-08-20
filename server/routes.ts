@@ -56,7 +56,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await ssh.connect({
         host: '67.211.220.106',
         username: 'root',
-        privateKeyPath: process.env.SSH_KEY_PATH || '~/.ssh/id_rsa_mysis'
+        privateKey: process.env.SSH_PRIVATE_KEY
       });
 
       let remotePath: string;
