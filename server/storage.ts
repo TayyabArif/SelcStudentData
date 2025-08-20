@@ -23,13 +23,19 @@ export class MySQLStorage implements IStorage {
     try {
       const query = `
         SELECT 
-            sc.*,
+            sct.name AS document_type,
+            sc.name,
+            sc.content,
+            sc.note,
+            sc.documentID,
             scf.name AS file_name,
             scf.filename AS stored_filename
         FROM student_correspondence sc
         LEFT JOIN student_correspondence_files scf 
             ON sc.correspondenceID = scf.correspondenceID 
             AND scf.archived = 0
+        LEFT JOIN student_correspondence_types sct
+            ON sc.typeID = sct.typeID
         INNER JOIN student_application sa
             ON sc.applicationID = sa.applicationID 
             AND sa.archived = 0

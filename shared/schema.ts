@@ -37,14 +37,11 @@ export type StudentCorrespondenceFiles = typeof studentCorrespondenceFiles.$infe
 export type StudentApplication = typeof studentApplication.$inferSelect;
 
 export interface StudentCorrespondenceResult {
-  correspondenceID: string;
-  applicationID: string;
-  type: string | null;
-  dateCreated: Date | null;
-  subject: string;
-  archived: boolean;
-  file_name?: string;
-  stored_filename?: string;
-  // Allow any additional fields from the database
-  [key: string]: any;
+  document_type: string | null;
+  name: string | null;
+  content: string | null;
+  note: string | null;
+  documentID: string | null;
+  file_name: string | null;
+  stored_filename: string | null;
 }

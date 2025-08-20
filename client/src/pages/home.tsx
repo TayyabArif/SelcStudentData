@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X, FileDown } from "lucide-react";
+import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X, FileDown, Copy, CheckCircle } from "lucide-react";
 
 interface QueryResponse {
   success: boolean;
@@ -27,6 +27,7 @@ export default function Home() {
   const [queriedStudentNum, setQueriedStudentNum] = useState("");
   const [queryTime, setQueryTime] = useState("");
   const [error, setError] = useState("");
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const form = useForm<QueryStudent>({
     resolver: zodResolver(queryStudentSchema),
@@ -105,6 +106,32 @@ export default function Home() {
   };
 
   const clearError = () => setError("");
+
+  const copyToClipboard = async (text: string | null, fieldType: string, index: number) => {
+    if (!text) return;
+    
+    try {
+      await navigator.clipboard.writeText(text);
+      const fieldId = `${fieldType}-${index}`;
+      setCopiedField(fieldId);
+      
+      toast({
+        title: "Copied to Clipboard",
+        description: `${fieldType} content copied successfully`,
+      });
+      
+      // Reset copied state after 2 seconds
+      setTimeout(() => {
+        setCopiedField(null);
+      }, 2000);
+    } catch (error) {
+      toast({
+        title: "Copy Failed",
+        description: "Unable to copy to clipboard",
+        variant: "destructive",
+      });
+    }
+  };
 
   const handleDownload = (result: StudentCorrespondenceResult) => {
     const hasFile = result.stored_filename || (result.documentID && parseInt(result.documentID) > 0);
@@ -309,55 +336,111 @@ export default function Home() {
               <table className="w-full">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
-                    {queryResults.length > 0 && Object.keys(queryResults[0]).map((key) => (
-                      <th key={key} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {key === 'stored_filename' ? 'Stored Filename' :
-                         key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).replace(/_/g, ' ')}
-                      </th>
-                    ))}
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Document Type</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Content</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Note</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Document ID</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">File Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stored Filename</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
                   {queryResults.map((result, index) => (
-                    <tr key={result.correspondenceID || index} className="hover:bg-gray-50 transition-colors duration-150" data-testid={`row-result-${index}`}>
-                      {Object.entries(result).map(([key, value], colIndex) => (
-                        <td key={key} className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-${key}-${index}`}>
-                          {key === 'type' ? (
-                            <Badge className={getTypeColor(value)}>
-                              {value || 'Unknown'}
-                            </Badge>
-                          ) : key === 'dateCreated' ? (
-                            value ? (value as Date).toLocaleString() : 'N/A'
-                          ) : key === 'archived' ? (
-                            <Badge className={value ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}>
-                              {value ? 'Archived' : 'Active'}
-                            </Badge>
-                          ) : key === 'file_name' && value ? (
-                            <div className="flex items-center space-x-1">
-                              <FileText className="h-4 w-4 text-gray-500" />
-                              <span>{value}</span>
-                            </div>
-                          ) : key === 'subject' ? (
-                            <span className="max-w-xs truncate block">{value || 'No subject'}</span>
-                          ) : key === 'name' && (result.stored_filename || (result.documentID && parseInt(result.documentID) > 0)) ? (
-                            <div className="flex items-center space-x-2">
-                              <span className="max-w-xs truncate block">{value || 'N/A'}</span>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => handleDownload(result)}
-                                className="text-blue-600 hover:text-blue-800 p-1 h-6 w-6"
-                                data-testid={`button-download-${index}`}
-                                title="Download file"
-                              >
-                                <FileDown className="h-3 w-3" />
-                              </Button>
-                            </div>
-                          ) : (
-                            <span className="max-w-xs truncate block">{value || 'N/A'}</span>
+                    <tr key={index} className="hover:bg-gray-50 transition-colors duration-150" data-testid={`row-result-${index}`}>
+                      {/* Document Type */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-document-type-${index}`}>
+                        <Badge className={getTypeColor(result.document_type)}>
+                          {result.document_type || 'Unknown'}
+                        </Badge>
+                      </td>
+                      
+                      {/* Name with Download Button */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-name-${index}`}>
+                        <div className="flex items-center space-x-2">
+                          <span className="max-w-xs truncate block">{result.name || 'N/A'}</span>
+                          {(result.stored_filename || (result.documentID && parseInt(result.documentID) > 0)) && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleDownload(result)}
+                              className="text-blue-600 hover:text-blue-800 p-1 h-6 w-6"
+                              data-testid={`button-download-${index}`}
+                              title="Download file"
+                            >
+                              <FileDown className="h-3 w-3" />
+                            </Button>
                           )}
-                        </td>
-                      ))}
+                        </div>
+                      </td>
+                      
+                      {/* Content with Copy Button */}
+                      <td className="px-6 py-4 text-sm text-gray-600" data-testid={`text-content-${index}`}>
+                        <div className="flex items-start space-x-2 max-w-xs">
+                          <span className="truncate block flex-1">{result.content || 'N/A'}</span>
+                          {result.content && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => copyToClipboard(result.content, 'Content', index)}
+                              className="text-gray-400 hover:text-gray-600 p-1 h-6 w-6 flex-shrink-0"
+                              data-testid={`button-copy-content-${index}`}
+                              title="Copy content"
+                            >
+                              {copiedField === `Content-${index}` ? (
+                                <CheckCircle className="h-3 w-3 text-green-500" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                      
+                      {/* Note with Copy Button */}
+                      <td className="px-6 py-4 text-sm text-gray-600" data-testid={`text-note-${index}`}>
+                        <div className="flex items-start space-x-2 max-w-xs">
+                          <span className="truncate block flex-1">{result.note || 'N/A'}</span>
+                          {result.note && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => copyToClipboard(result.note, 'Note', index)}
+                              className="text-gray-400 hover:text-gray-600 p-1 h-6 w-6 flex-shrink-0"
+                              data-testid={`button-copy-note-${index}`}
+                              title="Copy note"
+                            >
+                              {copiedField === `Note-${index}` ? (
+                                <CheckCircle className="h-3 w-3 text-green-500" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                      
+                      {/* Document ID */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-document-id-${index}`}>
+                        {result.documentID || 'N/A'}
+                      </td>
+                      
+                      {/* File Name */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-file-name-${index}`}>
+                        {result.file_name ? (
+                          <div className="flex items-center space-x-1">
+                            <FileText className="h-4 w-4 text-gray-500" />
+                            <span>{result.file_name}</span>
+                          </div>
+                        ) : (
+                          'N/A'
+                        )}
+                      </td>
+                      
+                      {/* Stored Filename */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-stored-filename-${index}`}>
+                        {result.stored_filename || 'N/A'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
