@@ -38,10 +38,7 @@ export const studentApplication = pgTable("student_application", {
 });
 
 export const queryStudentSchema = z.object({
-  studentNum: z
-    .string()
-    .min(1, "Student number is required")
-    .regex(/^\d{6}$/, "Student number must be 6 digits"),
+  studentNum: z.string().min(1, "Student number is required"),
 });
 
 export type QueryStudent = z.infer<typeof queryStudentSchema>;
