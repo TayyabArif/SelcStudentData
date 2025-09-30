@@ -1,9 +1,10 @@
-import { type StudentCorrespondenceResult, type StudentGradesResult, type QueryStudent } from "@shared/schema";
+import { type StudentCorrespondenceResult, type StudentGradesResult, type StudentTransactionsResult, type QueryStudent } from "@shared/schema";
 import mysql from "mysql2/promise";
 
 export interface IStorage {
   getStudentCorrespondence(studentNum: string): Promise<StudentCorrespondenceResult[]>;
   getStudentGrades(studentNum: string): Promise<StudentGradesResult[]>;
+  getStudentTransactions(studentNum: string): Promise<StudentTransactionsResult[]>;
 }
 
 export class MySQLStorage implements IStorage {
@@ -100,6 +101,41 @@ export class MySQLStorage implements IStorage {
       return results;
     } catch (error) {
       console.error('MySQL grades query error:', error);
+      throw error;
+    } finally {
+      await connection.end();
+    }
+  }
+
+  async getStudentTransactions(studentNum: string): Promise<StudentTransactionsResult[]> {
+    const connection = await mysql.createConnection(this.connectionConfig);
+    
+    try {
+      const query = `
+        SELECT
+          t.receiptID,
+          i.documentID
+        FROM student_application a
+        LEFT JOIN student_tuition_transactions t
+          ON a.applicationID = t.applicationID
+          AND t.archived = 0
+        LEFT JOIN student_tuition_invoices i
+          ON a.applicationID = i.applicationID
+          AND i.archived = 0
+        WHERE a.studentNum = ?
+      `;
+      
+      const [rows] = await connection.execute(query, [studentNum]) as [any[], any];
+      
+      console.log('Student transactions query result count:', rows.length);
+      const results = rows.map(row => ({
+        receiptID: row.receiptID || null,
+        documentID: row.documentID || null
+      }));
+      
+      return results;
+    } catch (error) {
+      console.error('MySQL transactions query error:', error);
       throw error;
     } finally {
       await connection.end();
