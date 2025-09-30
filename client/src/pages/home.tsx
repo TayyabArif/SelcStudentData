@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { queryStudentSchema, type QueryStudent, type StudentCorrespondenceResult, type StudentGradesResult } from "@shared/schema";
+import { queryStudentSchema, type QueryStudent, type StudentCorrespondenceResult, type StudentGradesResult, type StudentTransactionsResult } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X, FileDown, Copy, CheckCircle, BookOpen, Award } from "lucide-react";
+import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X, FileDown, Copy, CheckCircle, BookOpen, Award, Receipt } from "lucide-react";
 
 interface QueryResponse {
   success: boolean;
@@ -31,14 +31,17 @@ interface GradesQueryResponse {
 
 export default function Home() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<'correspondence' | 'grades'>('correspondence');
+  const [activeTab, setActiveTab] = useState<'correspondence' | 'grades' | 'transactions'>('correspondence');
   const [queryResults, setQueryResults] = useState<StudentCorrespondenceResult[]>([]);
   const [gradesResults, setGradesResults] = useState<StudentGradesResult[]>([]);
+  const [transactionsResults, setTransactionsResults] = useState<StudentTransactionsResult[]>([]);
   const [showResults, setShowResults] = useState(false);
   const [showGradesResults, setShowGradesResults] = useState(false);
+  const [showTransactionsResults, setShowTransactionsResults] = useState(false);
   const [queriedStudentNum, setQueriedStudentNum] = useState("");
   const [queryTime, setQueryTime] = useState("");
   const [gradesQueryTime, setGradesQueryTime] = useState("");
+  const [transactionsQueryTime, setTransactionsQueryTime] = useState("");
   const [error, setError] = useState("");
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -51,7 +54,9 @@ export default function Home() {
 
   const queryMutation = useMutation({
     mutationFn: async (data: QueryStudent): Promise<QueryResponse> => {
-      const endpoint = activeTab === 'correspondence' ? '/api/query-student' : '/api/query-student-grades';
+      const endpoint = activeTab === 'correspondence' ? '/api/query-student' : 
+                       activeTab === 'grades' ? '/api/query-student-grades' :
+                       '/api/query-student-transactions';
       const response = await apiRequest("POST", endpoint, data);
       return response.json();
     },
@@ -61,29 +66,39 @@ export default function Home() {
           setQueryResults(data.data);
           setShowResults(true);
           setShowGradesResults(false);
-        } else {
+          setShowTransactionsResults(false);
+        } else if (activeTab === 'grades') {
           setGradesResults((data as any).data);
           setGradesQueryTime((data as any).queryTime);
           setShowGradesResults(true);
           setShowResults(false);
+          setShowTransactionsResults(false);
+        } else {
+          setTransactionsResults((data as any).data);
+          setTransactionsQueryTime((data as any).queryTime);
+          setShowTransactionsResults(true);
+          setShowResults(false);
+          setShowGradesResults(false);
         }
         setQueriedStudentNum(form.getValues("studentNum"));
         setQueryTime(data.queryTime);
         setError("");
         toast({
           title: "Query Successful",
-          description: `Found ${data.count} ${activeTab === 'correspondence' ? 'correspondence records' : 'courses'} for student ${form.getValues("studentNum")}`,
+          description: `Found ${data.count} ${activeTab === 'correspondence' ? 'correspondence records' : activeTab === 'grades' ? 'courses' : 'transactions'} for student ${form.getValues("studentNum")}`,
         });
       } else {
         setError(data.message || "Query failed");
         setShowResults(false);
         setShowGradesResults(false);
+        setShowTransactionsResults(false);
       }
     },
     onError: (error) => {
       setError("Unable to execute query. Please check the student number and try again.");
       setShowResults(false);
       setShowGradesResults(false);
+      setShowTransactionsResults(false);
       toast({
         title: "Query Error",
         description: "An error occurred while querying the database",
@@ -196,6 +211,25 @@ export default function Home() {
     });
   };
 
+  const handleTransactionDownload = (id: string | null, type: 'receipt' | 'invoice') => {
+    if (!id) {
+      toast({
+        title: "No File Available",
+        description: `This record doesn't have a ${type} file to download.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const fileUrl = `http://67.211.220.106:8080/files/generated/generated/${id}.pdf`;
+    window.open(fileUrl, '_blank');
+
+    toast({
+      title: "Opening File",
+      description: `Opening ${type} in new tab...`,
+    });
+  };
+
   return (
     <div className="bg-background font-inter min-h-screen">
       {/* Header */}
@@ -230,6 +264,7 @@ export default function Home() {
                   setActiveTab('correspondence');
                   setShowResults(false);
                   setShowGradesResults(false);
+                  setShowTransactionsResults(false);
                   setError('');
                 }}
                 className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -247,6 +282,7 @@ export default function Home() {
                   setActiveTab('grades');
                   setShowResults(false);
                   setShowGradesResults(false);
+                  setShowTransactionsResults(false);
                   setError('');
                 }}
                 className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -259,24 +295,48 @@ export default function Home() {
                 <Award className="h-4 w-4" />
                 <span>Grades</span>
               </button>
+              <button
+                onClick={() => {
+                  setActiveTab('transactions');
+                  setShowResults(false);
+                  setShowGradesResults(false);
+                  setShowTransactionsResults(false);
+                  setError('');
+                }}
+                className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === 'transactions'
+                    ? 'bg-white text-primary shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+                data-testid="tab-transactions"
+              >
+                <Receipt className="h-4 w-4" />
+                <span>Transactions</span>
+              </button>
             </div>
 
             <div className="flex items-center space-x-3 mb-6">
               <div className="bg-primary/10 rounded-lg p-2">
                 {activeTab === 'correspondence' ? (
                   <Search className="text-primary h-5 w-5" />
-                ) : (
+                ) : activeTab === 'grades' ? (
                   <BookOpen className="text-primary h-5 w-5" />
+                ) : (
+                  <Receipt className="text-primary h-5 w-5" />
                 )}
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">
-                  {activeTab === 'correspondence' ? 'Query Student Correspondence' : 'Query Student Grades'}
+                  {activeTab === 'correspondence' ? 'Query Student Correspondence' : 
+                   activeTab === 'grades' ? 'Query Student Grades' : 
+                   'Query Student Transactions'}
                 </h2>
                 <p className="text-sm text-secondary">
                   {activeTab === 'correspondence' 
                     ? 'Enter a student number to retrieve correspondence data'
-                    : 'Enter a student number to retrieve course grades and marks'
+                    : activeTab === 'grades'
+                    ? 'Enter a student number to retrieve course grades and marks'
+                    : 'Enter a student number to retrieve transaction records'
                   }
                 </p>
               </div>
@@ -329,10 +389,12 @@ export default function Home() {
                         <>
                           {activeTab === 'correspondence' ? (
                             <Search className="h-4 w-4 mr-2" />
-                          ) : (
+                          ) : activeTab === 'grades' ? (
                             <BookOpen className="h-4 w-4 mr-2" />
+                          ) : (
+                            <Receipt className="h-4 w-4 mr-2" />
                           )}
-                          <span>Query {activeTab === 'correspondence' ? 'Records' : 'Grades'}</span>
+                          <span>Query {activeTab === 'correspondence' ? 'Records' : activeTab === 'grades' ? 'Grades' : 'Transactions'}</span>
                         </>
                       )}
                     </Button>
@@ -612,6 +674,92 @@ export default function Home() {
           </Card>
         )}
 
+        {/* Transactions Results Section */}
+        {showTransactionsResults && (
+          <Card className="overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  <div className="bg-success/10 rounded-lg p-2">
+                    <Receipt className="text-success h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900">Student Transactions</h3>
+                    <p className="text-sm text-secondary" data-testid="text-transactions-result-count">
+                      {transactionsResults.length} transactions found for student <span className="font-medium">{queriedStudentNum}</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Receipt ID</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Document ID</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {transactionsResults.map((result, index) => (
+                    <tr key={index} className="hover:bg-gray-50 transition-colors duration-150" data-testid={`row-transaction-${index}`}>
+                      {/* Receipt ID */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-receipt-id-${index}`}>
+                        <div className="flex items-center space-x-2">
+                          <span>{result.receiptID || 'N/A'}</span>
+                          {result.receiptID && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleTransactionDownload(result.receiptID, 'receipt')}
+                              className="text-blue-600 hover:text-blue-800 p-1 h-6 w-6"
+                              data-testid={`button-download-receipt-${index}`}
+                              title="Download receipt"
+                            >
+                              <FileDown className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                      
+                      {/* Document ID */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600" data-testid={`text-document-id-${index}`}>
+                        <div className="flex items-center space-x-2">
+                          <span>{result.documentID || 'N/A'}</span>
+                          {result.documentID && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleTransactionDownload(result.documentID, 'invoice')}
+                              className="text-blue-600 hover:text-blue-800 p-1 h-6 w-6"
+                              data-testid={`button-download-invoice-${index}`}
+                              title="Download invoice"
+                            >
+                              <FileDown className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-200 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <div className="text-sm text-secondary">
+                  Query executed in <span className="font-medium text-gray-700" data-testid="text-transactions-query-time">{transactionsQueryTime}</span>
+                </div>
+                <div className="text-sm text-secondary">
+                  Last updated: <span className="font-medium text-gray-700">{new Date().toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
+
         {/* Empty State - Correspondence */}
         {showResults && queryResults.length === 0 && (
           <Card className="p-12 text-center">
@@ -651,6 +799,29 @@ export default function Home() {
                 }}
                 className="bg-primary hover:bg-primary-dark"
                 data-testid="button-try-another-grades-search"
+              >
+                Try Another Search
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {/* Empty State - Transactions */}
+        {showTransactionsResults && transactionsResults.length === 0 && (
+          <Card className="p-12 text-center">
+            <div className="max-w-sm mx-auto">
+              <div className="bg-gray-100 rounded-full p-4 w-16 h-16 mx-auto mb-4">
+                <Receipt className="text-gray-400 h-8 w-8" />
+              </div>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Transactions Found</h3>
+              <p className="text-secondary mb-6">No transaction records found for the entered student number. Please verify the student number and try again.</p>
+              <Button 
+                onClick={() => {
+                  setShowTransactionsResults(false);
+                  form.reset();
+                }}
+                className="bg-primary hover:bg-primary-dark"
+                data-testid="button-try-another-transactions-search"
               >
                 Try Another Search
               </Button>
