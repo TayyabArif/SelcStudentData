@@ -63,3 +63,8 @@ export interface StudentGradesResult {
   grade: string | null;
   percent: number | null;
 }
+
+export interface StudentTransactionsResult {
+  receiptID: string | null;
+  documentID: string | null;
+}
