@@ -68,3 +68,31 @@ export interface StudentTransactionsResult {
   receiptID: string | null;
   documentID: string | null;
 }
+
+export interface StudentRequirementsResult {
+  srequirementID: string | null;
+  name: string | null;
+  note: string | null;
+  documentID: string | null;
+  file_name: string | null;
+  stored_filename: string | null;
+}
+
+export interface StudentApplicationResult {
+  applicationID: string | null;
+  studentNum: string | null;
+  firstname: string | null;
+  surname: string | null;
+  email: string | null;
+  phone: string | null;
+  gender: string | null;
+  birthday: string | null;
+  city: string | null;
+  province: string | null;
+  postal: string | null;
+  country: string | null;
+  program_name: string | null;
+  program_startdate: string | null;
+  program_enddate: string | null;
+  application_status: string | null;
+}

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { queryStudentSchema, type QueryStudent, type StudentCorrespondenceResult, type StudentGradesResult, type StudentTransactionsResult } from "@shared/schema";
+import { queryStudentSchema, type QueryStudent, type StudentCorrespondenceResult, type StudentGradesResult, type StudentTransactionsResult, type StudentApplicationResult, type StudentRequirementsResult } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X, FileDown, Copy, CheckCircle, BookOpen, Award, Receipt } from "lucide-react";
+import { Database, Search, GraduationCap, Table, Download, Printer, TriangleAlert, Clock, Shield, Server, FileText, X, FileDown, Copy, CheckCircle, BookOpen, Award, Receipt, User, ClipboardList } from "lucide-react";
 
 interface QueryResponse {
   success: boolean;
@@ -31,17 +31,23 @@ interface GradesQueryResponse {
 
 export default function Home() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<'correspondence' | 'grades' | 'transactions'>('correspondence');
+  const [activeTab, setActiveTab] = useState<'correspondence' | 'grades' | 'transactions' | 'application' | 'requirements'>('correspondence');
   const [queryResults, setQueryResults] = useState<StudentCorrespondenceResult[]>([]);
   const [gradesResults, setGradesResults] = useState<StudentGradesResult[]>([]);
   const [transactionsResults, setTransactionsResults] = useState<StudentTransactionsResult[]>([]);
+  const [applicationResults, setApplicationResults] = useState<StudentApplicationResult[]>([]);
+  const [requirementsResults, setRequirementsResults] = useState<StudentRequirementsResult[]>([]);
   const [showResults, setShowResults] = useState(false);
   const [showGradesResults, setShowGradesResults] = useState(false);
   const [showTransactionsResults, setShowTransactionsResults] = useState(false);
+  const [showApplicationResults, setShowApplicationResults] = useState(false);
+  const [showRequirementsResults, setShowRequirementsResults] = useState(false);
   const [queriedStudentNum, setQueriedStudentNum] = useState("");
   const [queryTime, setQueryTime] = useState("");
   const [gradesQueryTime, setGradesQueryTime] = useState("");
   const [transactionsQueryTime, setTransactionsQueryTime] = useState("");
+  const [applicationQueryTime, setApplicationQueryTime] = useState("");
+  const [requirementsQueryTime, setRequirementsQueryTime] = useState("");
   const [error, setError] = useState("");
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -54,50 +60,63 @@ export default function Home() {
 
   const queryMutation = useMutation({
     mutationFn: async (data: QueryStudent): Promise<QueryResponse> => {
-      const endpoint = activeTab === 'correspondence' ? '/api/query-student' : 
+      const endpoint = activeTab === 'correspondence' ? '/api/query-student' :
                        activeTab === 'grades' ? '/api/query-student-grades' :
-                       '/api/query-student-transactions';
+                       activeTab === 'transactions' ? '/api/query-student-transactions' :
+                       activeTab === 'application' ? '/api/query-student-application' :
+                       '/api/query-student-requirements';
       const response = await apiRequest("POST", endpoint, data);
       return response.json();
     },
     onSuccess: (data) => {
       if (data.success) {
+        setShowResults(false);
+        setShowGradesResults(false);
+        setShowTransactionsResults(false);
+        setShowApplicationResults(false);
+        setShowRequirementsResults(false);
         if (activeTab === 'correspondence') {
           setQueryResults(data.data);
           setShowResults(true);
-          setShowGradesResults(false);
-          setShowTransactionsResults(false);
         } else if (activeTab === 'grades') {
           setGradesResults((data as any).data);
           setGradesQueryTime((data as any).queryTime);
           setShowGradesResults(true);
-          setShowResults(false);
-          setShowTransactionsResults(false);
-        } else {
+        } else if (activeTab === 'transactions') {
           setTransactionsResults((data as any).data);
           setTransactionsQueryTime((data as any).queryTime);
           setShowTransactionsResults(true);
-          setShowResults(false);
-          setShowGradesResults(false);
+        } else if (activeTab === 'application') {
+          setApplicationResults((data as any).data);
+          setApplicationQueryTime((data as any).queryTime);
+          setShowApplicationResults(true);
+        } else {
+          setRequirementsResults((data as any).data);
+          setRequirementsQueryTime((data as any).queryTime);
+          setShowRequirementsResults(true);
         }
         setQueriedStudentNum(form.getValues("studentNum"));
         setQueryTime(data.queryTime);
         setError("");
         toast({
           title: "Query Successful",
-          description: `Found ${data.count} ${activeTab === 'correspondence' ? 'correspondence records' : activeTab === 'grades' ? 'courses' : 'transactions'} for student ${form.getValues("studentNum")}`,
+          description: `Found ${data.count} ${activeTab === 'correspondence' ? 'correspondence records' : activeTab === 'grades' ? 'courses' : activeTab === 'transactions' ? 'transactions' : activeTab === 'application' ? 'application records' : 'requirements'} for student ${form.getValues("studentNum")}`,
         });
       } else {
         setError(data.message || "Query failed");
         setShowResults(false);
         setShowGradesResults(false);
         setShowTransactionsResults(false);
+        setShowApplicationResults(false);
+        setShowRequirementsResults(false);
       }
     },
     onError: (error) => {
       setError("Unable to execute query. Please check the student number and try again.");
       setShowResults(false);
       setShowGradesResults(false);
+      setShowApplicationResults(false);
+      setShowRequirementsResults(false);
       setShowTransactionsResults(false);
       toast({
         title: "Query Error",
@@ -211,6 +230,41 @@ export default function Home() {
     });
   };
 
+  const handleRequirementDownload = (result: StudentRequirementsResult) => {
+    const hasFile = result.stored_filename || (result.documentID && parseInt(result.documentID) > 0);
+
+    if (!hasFile) {
+      toast({
+        title: "No File Available",
+        description: "This requirement doesn't have an associated file to download.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    let fileUrl: string;
+
+    if (result.stored_filename && result.stored_filename !== 'null') {
+      fileUrl = `http://67.211.220.106:8080/files/requirements/requirements/${result.stored_filename}`;
+    } else if (result.documentID && parseInt(result.documentID) > 0) {
+      fileUrl = `http://67.211.220.106:8080/files/generated/generated/${result.documentID}.pdf`;
+    } else {
+      toast({
+        title: "No File Available",
+        description: "Unable to determine file location.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    window.open(fileUrl, '_blank');
+
+    toast({
+      title: "Opening File",
+      description: `Opening ${result.name || 'document'} in new tab...`,
+    });
+  };
+
   const handleTransactionDownload = (id: string | null, type: 'receipt' | 'invoice') => {
     if (!id) {
       toast({
@@ -265,6 +319,8 @@ export default function Home() {
                   setShowResults(false);
                   setShowGradesResults(false);
                   setShowTransactionsResults(false);
+                  setShowApplicationResults(false);
+                  setShowRequirementsResults(false);
                   setError('');
                 }}
                 className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -283,6 +339,8 @@ export default function Home() {
                   setShowResults(false);
                   setShowGradesResults(false);
                   setShowTransactionsResults(false);
+                  setShowApplicationResults(false);
+                  setShowRequirementsResults(false);
                   setError('');
                 }}
                 className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -301,6 +359,8 @@ export default function Home() {
                   setShowResults(false);
                   setShowGradesResults(false);
                   setShowTransactionsResults(false);
+                  setShowApplicationResults(false);
+                  setShowRequirementsResults(false);
                   setError('');
                 }}
                 className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -313,6 +373,46 @@ export default function Home() {
                 <Receipt className="h-4 w-4" />
                 <span>Transactions</span>
               </button>
+              <button
+                onClick={() => {
+                  setActiveTab('application');
+                  setShowResults(false);
+                  setShowGradesResults(false);
+                  setShowTransactionsResults(false);
+                  setShowApplicationResults(false);
+                  setShowRequirementsResults(false);
+                  setError('');
+                }}
+                className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === 'application'
+                    ? 'bg-white text-primary shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+                data-testid="tab-application"
+              >
+                <User className="h-4 w-4" />
+                <span>Application</span>
+              </button>
+              <button
+                onClick={() => {
+                  setActiveTab('requirements');
+                  setShowResults(false);
+                  setShowGradesResults(false);
+                  setShowTransactionsResults(false);
+                  setShowApplicationResults(false);
+                  setShowRequirementsResults(false);
+                  setError('');
+                }}
+                className={`flex-1 flex items-center justify-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === 'requirements'
+                    ? 'bg-white text-primary shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+                data-testid="tab-requirements"
+              >
+                <ClipboardList className="h-4 w-4" />
+                <span>Requirements</span>
+              </button>
             </div>
 
             <div className="flex items-center space-x-3 mb-6">
@@ -321,22 +421,32 @@ export default function Home() {
                   <Search className="text-primary h-5 w-5" />
                 ) : activeTab === 'grades' ? (
                   <BookOpen className="text-primary h-5 w-5" />
-                ) : (
+                ) : activeTab === 'transactions' ? (
                   <Receipt className="text-primary h-5 w-5" />
+                ) : activeTab === 'application' ? (
+                  <User className="text-primary h-5 w-5" />
+                ) : (
+                  <ClipboardList className="text-primary h-5 w-5" />
                 )}
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">
-                  {activeTab === 'correspondence' ? 'Query Student Correspondence' : 
-                   activeTab === 'grades' ? 'Query Student Grades' : 
-                   'Query Student Transactions'}
+                  {activeTab === 'correspondence' ? 'Query Student Correspondence' :
+                   activeTab === 'grades' ? 'Query Student Grades' :
+                   activeTab === 'transactions' ? 'Query Student Transactions' :
+                   activeTab === 'application' ? 'Query Student Application' :
+                   'Query Student Requirements'}
                 </h2>
                 <p className="text-sm text-secondary">
-                  {activeTab === 'correspondence' 
+                  {activeTab === 'correspondence'
                     ? 'Enter a student number to retrieve correspondence data'
                     : activeTab === 'grades'
                     ? 'Enter a student number to retrieve course grades and marks'
-                    : 'Enter a student number to retrieve transaction records'
+                    : activeTab === 'transactions'
+                    ? 'Enter a student number to retrieve transaction records'
+                    : activeTab === 'application'
+                    ? 'Enter a student number to retrieve application and program data'
+                    : 'Enter a student number to retrieve requirement documents'
                   }
                 </p>
               </div>
@@ -391,10 +501,14 @@ export default function Home() {
                             <Search className="h-4 w-4 mr-2" />
                           ) : activeTab === 'grades' ? (
                             <BookOpen className="h-4 w-4 mr-2" />
-                          ) : (
+                          ) : activeTab === 'transactions' ? (
                             <Receipt className="h-4 w-4 mr-2" />
+                          ) : activeTab === 'application' ? (
+                            <User className="h-4 w-4 mr-2" />
+                          ) : (
+                            <ClipboardList className="h-4 w-4 mr-2" />
                           )}
-                          <span>Query {activeTab === 'correspondence' ? 'Records' : activeTab === 'grades' ? 'Grades' : 'Transactions'}</span>
+                          <span>Query {activeTab === 'correspondence' ? 'Records' : activeTab === 'grades' ? 'Grades' : activeTab === 'transactions' ? 'Transactions' : activeTab === 'application' ? 'Application' : 'Requirements'}</span>
                         </>
                       )}
                     </Button>
@@ -756,6 +870,263 @@ export default function Home() {
                   Last updated: <span className="font-medium text-gray-700">{new Date().toLocaleString()}</span>
                 </div>
               </div>
+            </div>
+          </Card>
+        )}
+
+        {/* Application Results Section */}
+        {showApplicationResults && (
+          <Card className="overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  <div className="bg-success/10 rounded-lg p-2">
+                    <User className="text-success h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900">Student Application Data</h3>
+                    <p className="text-sm text-secondary" data-testid="text-application-result-count">
+                      {applicationResults.length} records found for student <span className="font-medium">{queriedStudentNum}</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Application ID</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Student #</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Phone</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Gender</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Birthday</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Program</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Program Start</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Program End</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {applicationResults.map((result, index) => (
+                    <tr key={index} className="hover:bg-gray-50 transition-colors duration-150" data-testid={`row-application-${index}`}>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.applicationID || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.studentNum || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">
+                        {result.firstname || result.surname
+                          ? `${result.firstname || ''} ${result.surname || ''}`.trim()
+                          : 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.email || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.phone || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.gender || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.birthday || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {[result.city, result.province, result.postal, result.country].filter(Boolean).join(', ') || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">
+                        {result.program_name || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.program_startdate || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.program_enddate || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        <Badge className={
+                          result.application_status?.toLowerCase().includes('active') ? 'bg-green-100 text-green-800' :
+                          result.application_status?.toLowerCase().includes('graduate') ? 'bg-blue-100 text-blue-800' :
+                          result.application_status?.toLowerCase().includes('withdraw') ? 'bg-red-100 text-red-800' :
+                          'bg-gray-100 text-gray-800'
+                        }>
+                          {result.application_status || 'N/A'}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-200 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <div className="text-sm text-secondary">
+                  Query executed in <span className="font-medium text-gray-700" data-testid="text-application-query-time">{applicationQueryTime}</span>
+                </div>
+                <div className="text-sm text-secondary">
+                  Last updated: <span className="font-medium text-gray-700">{new Date().toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {/* Requirements Results Section */}
+        {showRequirementsResults && (
+          <Card className="overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  <div className="bg-success/10 rounded-lg p-2">
+                    <ClipboardList className="text-success h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900">Student Requirements</h3>
+                    <p className="text-sm text-secondary" data-testid="text-requirements-result-count">
+                      {requirementsResults.length} requirements found for student <span className="font-medium">{queriedStudentNum}</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Requirement ID</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Note</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Document ID</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">File Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stored Filename</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {requirementsResults.map((result, index) => (
+                    <tr key={index} className="hover:bg-gray-50 transition-colors duration-150" data-testid={`row-requirement-${index}`}>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.srequirementID || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">
+                        <div className="flex items-center space-x-2">
+                          <span className="max-w-xs truncate block">{result.name || 'N/A'}</span>
+                          {(result.stored_filename || (result.documentID && parseInt(result.documentID) > 0)) && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleRequirementDownload(result)}
+                              className="text-blue-600 hover:text-blue-800 p-1 h-6 w-6"
+                              data-testid={`button-download-requirement-${index}`}
+                              title="Download file"
+                            >
+                              <FileDown className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-600">
+                        <div className="flex items-start space-x-2 max-w-xs">
+                          <span className="truncate block flex-1">{result.note || 'N/A'}</span>
+                          {result.note && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => copyToClipboard(result.note, 'Note', index)}
+                              className="text-gray-400 hover:text-gray-600 p-1 h-6 w-6 flex-shrink-0"
+                              title="Copy note"
+                            >
+                              {copiedField === `Note-${index}` ? (
+                                <CheckCircle className="h-3 w-3 text-green-500" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.documentID || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.file_name ? (
+                          <div className="flex items-center space-x-1">
+                            <FileText className="h-4 w-4 text-gray-500" />
+                            <span>{result.file_name}</span>
+                          </div>
+                        ) : (
+                          'N/A'
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                        {result.stored_filename || 'N/A'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-200 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <div className="text-sm text-secondary">
+                  Query executed in <span className="font-medium text-gray-700" data-testid="text-requirements-query-time">{requirementsQueryTime}</span>
+                </div>
+                <div className="text-sm text-secondary">
+                  Last updated: <span className="font-medium text-gray-700">{new Date().toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {/* Empty State - Requirements */}
+        {showRequirementsResults && requirementsResults.length === 0 && (
+          <Card className="p-12 text-center">
+            <div className="max-w-sm mx-auto">
+              <div className="bg-gray-100 rounded-full p-4 w-16 h-16 mx-auto mb-4">
+                <ClipboardList className="text-gray-400 h-8 w-8" />
+              </div>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Requirements Found</h3>
+              <p className="text-secondary mb-6">No requirement records found for the entered student number. Please verify the student number and try again.</p>
+              <Button
+                onClick={() => {
+                  setShowRequirementsResults(false);
+                  form.reset();
+                }}
+                className="bg-primary hover:bg-primary-dark"
+              >
+                Try Another Search
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {/* Empty State - Application */}
+        {showApplicationResults && applicationResults.length === 0 && (
+          <Card className="p-12 text-center">
+            <div className="max-w-sm mx-auto">
+              <div className="bg-gray-100 rounded-full p-4 w-16 h-16 mx-auto mb-4">
+                <User className="text-gray-400 h-8 w-8" />
+              </div>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Application Data Found</h3>
+              <p className="text-secondary mb-6">No application records found for the entered student number. Please verify the student number and try again.</p>
+              <Button
+                onClick={() => {
+                  setShowApplicationResults(false);
+                  form.reset();
+                }}
+                className="bg-primary hover:bg-primary-dark"
+              >
+                Try Another Search
+              </Button>
             </div>
           </Card>
         )}
